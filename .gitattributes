@@ -1,0 +1,9 @@
+* text=auto
+*.lisp text eol=lf
+*.asd text eol=lf
+*.ros text eol=lf
+*.png binary
+*.jpg binary
+*.gif binary
+*.apng binary
+*.bmp binary

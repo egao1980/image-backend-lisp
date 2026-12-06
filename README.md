@@ -1,0 +1,44 @@
+# image-backend-lisp
+
+Pure Common Lisp backend for [`image-protocol`](https://github.com/egao1980/image-protocol) (`stack-image`), part of [cl-stack](https://github.com/egao1980/cl-stack). No native code. Brief: [`cl-stack/docs/capabilities/image.md`](https://github.com/egao1980/cl-stack/blob/main/docs/capabilities/image.md) ([cl-stack#275](https://github.com/egao1980/cl-stack/issues/275)).
+
+```lisp
+(asdf:load-system "image-backend-lisp")        ; registers itself
+(stack-image:decode-image #p"photo.png")        ; ⇒ #S(IMAGE :WIDTH … :FORMAT :RGBA …)
+(stack-image:decode-frames #p"anim.gif")        ; composited frames + loop count
+(stack-image:encode-image image :jpeg :quality 85)
+```
+
+| Format | Decode | Encode |
+|--------|--------|--------|
+| PNG | Own codec: every colour type and bit depth (1–16), all five filters, Adam7, `PLTE` / `tRNS`, `gAMA`, `iCCP`. 16-bit samples are rounded to 8 | [zpng](https://github.com/xach/zpng) (salza2 deflate, one level: `:compression-level` is accepted and has no effect) |
+| APNG | Own codec: `acTL` / `fcTL` / `fdAT`, dispose none / background / previous, blend source / over | — |
+| BMP | Own codec: core to V5 headers, 1/4/8-bit palettes, 16/24/32-bit RGB and BITFIELDS (alpha mask honoured; 32-bit BI_RGB alpha used unless all zero). RLE is refused | Own: 24-bit, or 32-bit V4 BITFIELDS when the image has alpha |
+| JPEG | [cl-jpeg](https://github.com/sharplispers/cl-jpeg): baseline and progressive, gray and YCbCr (CMYK is refused) | cl-jpeg baseline; `:quality` scales the Annex K tables as libjpeg does; `:subsampling` `:444` / `:422` / `:420` (default); `:progressive` gives `image-option-ignored` |
+| GIF | [skippy](https://github.com/xach/skippy) for LZW, own compositor (transparent background, restore-previous), NETSCAPE loop count | Not yet (needs a quantiser): `image-unsupported-format` |
+
+Priority 40, below [`image-backend-stb`](https://github.com/egao1980/image-backend-stb) (50): with both loaded, stb decodes unless `stack-image:*backend-preference*` says otherwise.
+
+## Untrusted input
+
+- `check-dimensions` / `check-frames` run before any pixel buffer is allocated. GIF frame sizes are checked from our own block walk before skippy allocates them.
+- Every zlib stream (IDAT, `fdAT`, `iCCP`) is inflated through `compression-protocol` with `:max-output` set to the size the header implies. A 64 MiB zlib bomb in a 16 × 16 PNG stops after 784 bytes (the test checks under 8 MiB consed and 2 s).
+- Truncated input signals `image-truncated`, damage `image-corrupt`, a bad CRC the warning `image-crc-mismatch` (decoding continues). Only `image-error` conditions escape: a deterministic mutational fuzz over every fixture checks that, with a 5 s bound per case.
+- cl-jpeg compiles its codec at `(safety 0)`. On SBCL this system's `.asd` compiles cl-jpeg with a safety floor of 1 (ASDF's around-compile hook, `sb-ext:restrict-compiler-policy`), into its own `safety-1/` fasl directory, so a cached unchecked build is never reused. Load this system before anything else loads cl-jpeg.
+
+## Compatibility notes
+
+- APNG `blend_op` OVER is straight-alpha Porter-Duff over, as the APNG spec says. Pillow pastes with the source alpha as a mask, which also blends the alpha channel (50 % blue over opaque red gives alpha 191 in Pillow, 255 here). The fixture records the spec result.
+- GIF restore-background clears to transparent, as browsers do.
+
+## Tests
+
+```sh
+cl-repo test
+```
+
+Fixtures and expected pixels come from `scripts/make-fixtures.py` (Pillow is the oracle: exact for lossless formats, PSNR > 35 dB for JPEG).
+
+## License
+
+MIT. zpng, skippy, cl-jpeg and salza2 are BSD-licensed and installed from `ghcr.io/egao1980/cl-systems`.
