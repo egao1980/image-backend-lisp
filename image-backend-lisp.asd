@@ -30,7 +30,7 @@
 (defsystem "image-backend-lisp"
   :version "0.1.0"
   :description "Pure Common Lisp image-protocol backend: own PNG/APNG and BMP codecs, cl-jpeg, skippy, zpng"
-  :author "egao1980"
+  :author "Nikolai Matiushev"
   :license "MIT"
   :depends-on ((:version "image-protocol" "0.4.0")
                (:version "compression-protocol" "0.8.0")
