@@ -50,7 +50,7 @@
   :in-order-to ((test-op (test-op "image-backend-lisp/tests"))))
 
 (defsystem "image-backend-lisp/tests"
-  :depends-on ("image-backend-lisp" "rove")
+  :depends-on ("image-backend-lisp" (:version "rove" "0.15.1") (:version "rove-fixtures" "0.1.2"))
   :pathname "tests"
   :serial t
   :components ((:file "package")
