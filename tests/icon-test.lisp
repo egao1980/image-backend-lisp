@@ -98,10 +98,18 @@
                         png-1 png-2)))))
 
 (deftest icns-bytes
-  (let* ((image (picture 16)) (png (img:encode-image image :png :backend *backend*)))
+  (let* ((image (picture 128)) (png (img:encode-image image :png :backend *backend*)))
     (ok (equalp (encode-icon image :icns)
                 (octets "icns" (be32 (+ 16 (length png)))
-                        "icp4" (be32 (+ 8 (length png))) png)))))
+                        "ic07" (be32 (+ 8 (length png))) png))))
+  (testing "16 pixels: ARGB planes, runs of 3 to 130, up to 128 octets as they are"
+    (let ((image (picture 16)))
+      (fill (img:image-pixels image) 7)
+      (setf (subseq (img:image-pixels image) 0 8) #(1 7 7 7 2 7 7 7)) ; red starts 1 2
+      (let ((plane #(255 7 251 7)))                                   ; 130 + 126
+        (ok (equalp (encode-icon image :icns)
+                    (let ((data (octets "ARGB" plane 1 1 2 255 7 249 7 plane plane)))
+                      (octets "icns" (be32 (+ 16 (length data))) "ic04" (be32 (+ 8 (length data))) data))))))))
 
 (deftest images-without-alpha-are-stored-as-rgba
   ;; Windows wants 32-bit PNG entries.
@@ -111,10 +119,11 @@
       (ok (equalp (rgba back) (rgba (picture 16 16 :rgb)))))))
 
 (deftest icns-types
+  ;; The types iconutil writes; with :RETINA all ten of an iconset.
   (let ((images (mapcar #'picture '(16 32 64 128 256 512 1024))))
-    (ok (equal '("icp4" "icp5" "icp6" "ic07" "ic08" "ic09" "ic10")
+    (ok (equal '("ic04" "ic05" "ic12" "ic07" "ic08" "ic09" "ic10")
                (chunk-types (encode-icon images :icns))))
-    (ok (equal '("icp4" "icp5" "ic11" "icp6" "ic12" "ic07" "ic08" "ic13" "ic09" "ic14" "ic10")
+    (ok (equal '("ic04" "ic05" "ic11" "ic12" "ic07" "ic08" "ic13" "ic09" "ic14" "ic10")
                (chunk-types (encode-icon images :icns :retina t))))))
 
 (deftest sizes-an-icon-cannot-hold

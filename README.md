@@ -17,7 +17,7 @@ Pure Common Lisp backend for [`image-protocol`](https://github.com/egao1980/imag
 | JPEG | [cl-jpeg](https://github.com/sharplispers/cl-jpeg): baseline and progressive, gray and YCbCr (CMYK is refused) | cl-jpeg baseline; `:quality` scales the Annex K tables as libjpeg does; `:subsampling` `:444` / `:422` / `:420` (default); `:progressive` gives `image-option-ignored` |
 | GIF | [skippy](https://github.com/xach/skippy) for LZW, own compositor (transparent background, restore-previous), NETSCAPE loop count | Not yet (needs a quantiser): `image-unsupported-format` |
 | ICO | PNG entries and DIB entries (1 to 32 bits with the AND mask). `decode-image` gives the largest, `decode-frames` every image | Every image as an RGBA PNG, 1 to 256 pixels a side |
-| ICNS | PNG chunks (`icp4`–`icp6`, `ic07`–`ic14`) and the ARGB chunks `iconutil` writes for 16 and 32 pixels. JPEG 2000 and the packed RGB chunks from before 10.5 (`is32`, `il32`, `ih32`, `it32`) signal `image-unsupported-feature`; in `decode-frames` the restart `continue` leaves the image out | PNG chunks: 16 `icp4`, 32 `icp5`, 64 `icp6`, 128 `ic07`, 256 `ic08`, 512 `ic09`, 1024 `ic10`; with `:retina t` also `ic11` `ic12` `ic13` `ic14` |
+| ICNS | PNG chunks (`icp4`–`icp6`, `ic07`–`ic14`) and ARGB chunks (`ic04`, `ic05`). JPEG 2000 and the packed RGB chunks from before 10.5 (`is32`, `il32`, `ih32`, `it32`) signal `image-unsupported-feature`; in `decode-frames` the restart `continue` leaves the image out | The types `iconutil` writes: ARGB for 16 `ic04` and 32 `ic05`, PNG for 64 `ic12`, 128 `ic07`, 256 `ic08`, 512 `ic09`, 1024 `ic10`; with `:retina t` also `ic11` (32), `ic13` (256) and `ic14` (512) |
 
 Priority 40, below [`image-backend-stb`](https://github.com/egao1980/image-backend-stb) (50): with both loaded, stb decodes unless `stack-image:*backend-preference*` says otherwise.
 
@@ -33,6 +33,7 @@ Priority 40, below [`image-backend-stb`](https://github.com/egao1980/image-backe
 - APNG `blend_op` OVER is straight-alpha Porter-Duff over, as the APNG spec says. Pillow pastes with the source alpha as a mask, which also blends the alpha channel (50 % blue over opaque red gives alpha 191 in Pillow, 255 here). The fixture records the spec result.
 - GIF restore-background clears to transparent, as browsers do.
 - ICO entries are PNG at every size, not only 256: Windows reads them since Vista, and one form is less to get wrong. The .NET Framework's `Icon(path, 256, 256)` returns a smaller image, for Pillow's files too; `LoadImage` does not.
+- ICNS: 16 and 32 pixels are not written as PNG (`icp4`, `icp5`), because macOS' `iconutil` reads wrong pixels from those. Pillow 11.3 does not read `ic04` and `ic05`; it finds 32 pixels in `ic11`.
 - A 32-bit DIB entry whose alpha is all zero uses its AND mask, as in Windows. Pillow gives a transparent image.
 
 ## Tests

@@ -2,10 +2,11 @@
 
 ;;; ICO and ICNS: containers of several sizes of one picture (#3).
 ;;;
-;;; Written: every image as an RGBA PNG. Windows reads PNG entries at any size
-;;; since Vista, so there is no second, uncompressed form for small sizes.
+;;; Written: every image as an RGBA PNG, except 16 and 32 pixels in an ICNS
+;;; (see +ICNS-WRITTEN+). Windows reads PNG entries at any size since Vista, so
+;;; an ICO needs no second, uncompressed form for small sizes.
 ;;; Read: PNG in both; the DIB entries of older ICO files (1 to 32 bits with
-;;; the AND mask); the ARGB chunks iconutil writes for 16 and 32 pixels.
+;;; the AND mask); ARGB chunks.
 
 (defstruct icon
   "One image of a file: where its data is and what its header says."
@@ -116,10 +117,13 @@ when that alpha is all zero, as in Windows."
 ;;; ICNS
 
 (defparameter +icns-written+
-  '((16 "icp4") (32 "icp5" "ic11") (64 "icp6" "ic12") (128 "ic07")
+  '((16 "ic04") (32 "ic05" "ic11") (64 "ic12") (128 "ic07")
     (256 "ic08" "ic13") (512 "ic09" "ic14") (1024 "ic10"))
   "Pixels a side → chunk type and, where there is one, the type of the same
-pixels as the 2x version of half the size. ic10 is only that (512 at 2x).")
+pixels as the 2x version of half the size. ic12 and ic10 are only that (32
+and 512 at 2x). These are the types iconutil writes. A PNG in icp4 or icp5,
+the other types for 16 and 32, comes out of macOS' iconutil with wrong
+pixels, so those two sizes are ARGB (ic04, ic05).")
 
 (defparameter +icns-sides+
   '(("icp4" . 16) ("icp5" . 32) ("icp6" . 64) ("ic07" . 128) ("ic08" . 256) ("ic09" . 512)
@@ -178,6 +182,27 @@ followed by N + 1 octets, any other N by one octet to repeat N - 125 times."
                        (loop repeat (- n 125) do (put value)))))))
     (img:make-image :width (icon-width icon) :height (icon-height icon) :format :rgba :pixels out)))
 
+(defun %argb-encode (image)
+  "The RGBA IMAGE as %DECODE-ARGB reads it. A run is 3 to 130 equal octets."
+  (let* ((pixels (img:image-pixels image)) (count (floor (length pixels) 4)))
+    (with-octet-output (s)
+      (write-sequence #(65 82 71 66) s)
+      (dolist (channel '(3 0 1 2))
+        (flet ((at (i) (aref pixels (+ channel (* 4 i)))))
+          (flet ((run (i)
+                   (loop for k from i below (min count (+ i 130))
+                         while (= (at k) (at i)) count t)))
+            (loop with i = 0
+                  while (< i count)
+                  do (let ((n (run i)))
+                       (if (>= n 3)
+                           (progn (write-byte (+ n 125) s) (write-byte (at i) s) (incf i n))
+                           (let ((end (loop for k from i below (min count (+ i 128))
+                                            until (>= (run k) 3)
+                                            finally (return k))))
+                             (write-byte (- end i 1) s)
+                             (loop while (< i end) do (write-byte (at i) s) (incf i))))))))))))
+
 (defun %icns-encode (b images retina)
   (let ((chunks (loop for image in images
                       for w = (img:image-width image)
@@ -188,17 +213,19 @@ followed by N + 1 octets, any other N by one octet to repeat N - 125 times."
                                   :format :icns :backend b
                                   :cause (format nil "~D × ~D image; an ICNS holds squares of ~{~D~^, ~} pixels"
                                                  w h (mapcar #'first +icns-written+)))
-                      append (let ((png (%png-encode b (img:convert-image image :rgba))))
+                      append (let ((image (img:convert-image image :rgba)))
                                (loop for type in (if retina types (list (first types)))
-                                     collect (cons type png))))))
+                                     collect (cons type (if (member type '("ic04" "ic05") :test #'string=)
+                                                            (%argb-encode image)
+                                                            (%png-encode b image))))))))
     (with-octet-output (s)
       (flet ((head (type size)
                (loop for c across type do (write-byte (char-code c) s))
                (loop for shift in '(24 16 8 0) do (write-byte (ldb (byte 8 shift) size) s))))
         (head "icns" (reduce #'+ chunks :key (lambda (c) (+ 8 (length (cdr c)))) :initial-value 8))
-        (loop for (type . png) in chunks
-              do (head type (+ 8 (length png)))
-                 (write-sequence png s))))))
+        (loop for (type . data) in chunks
+              do (head type (+ 8 (length data)))
+                 (write-sequence data s))))))
 
 ;;; Both
 
