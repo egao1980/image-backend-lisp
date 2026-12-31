@@ -164,6 +164,33 @@
                   (subseq (img:image-pixels image) 0 16)))
       (ok (signals (decode-icon (icns (chunk "ic04" (subseq data 0 12)))) 'img:image-truncated)))))
 
+(defun opaque (image)
+  (loop for i from 3 below (length (img:image-pixels image)) by 4
+        do (setf (aref (img:image-pixels image) i) 255))
+  image)
+
+(deftest iconutil-files
+  ;; Made by iconutil on macOS from (PICTURE 16) and (PICTURE 32) as PNG.
+  (loop for image in (icon-frames (read-octets "iconutil-opaque.icns"))
+        for side in '(16 32)
+        do (let ((same (equalp (img:image-pixels image) (img:image-pixels (opaque (picture side))))))
+             (ok same (format nil "opaque, ~D pixels" side))))
+  (testing "noise: the code is longer than the planes and iconutil cut it off"
+    (loop for image in (icon-frames (read-octets "iconutil-gradient.icns"))
+          for side in '(16 32)
+          for lost in '(8 26)            ; samples at the end of the blue plane
+          do (let* ((got (img:image-pixels image))
+                    (want (img:image-pixels (picture side)))
+                    ;; iconutil went through premultiplied colours, so a colour
+                    ;; is off by up to half a step of 255 / alpha.
+                    (wrong (loop for i below (length want)
+                                 for alpha = (aref want (+ 3 (- i (mod i 4))))
+                                 for bound = (cond ((= 3 (mod i 4)) 0)
+                                                   ((zerop alpha) 255)
+                                                   (t (1+ (/ 255 (* 2 alpha)))))
+                                 count (> (abs (- (aref got i) (aref want i))) bound))))
+               (ok (<= wrong lost) (format nil "~D pixels, ~D samples lost" side wrong))))))
+
 (deftest icns-images-we-cannot-read
   (let* ((old (chunk "it32" #(0 0 0 0 255 1)))
          (jpeg-2000 (chunk "ic09" (octets 0 0 0 12 "jP  " 13 10 135 10)))

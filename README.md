@@ -33,7 +33,7 @@ Priority 40, below [`image-backend-stb`](https://github.com/egao1980/image-backe
 - APNG `blend_op` OVER is straight-alpha Porter-Duff over, as the APNG spec says. Pillow pastes with the source alpha as a mask, which also blends the alpha channel (50 % blue over opaque red gives alpha 191 in Pillow, 255 here). The fixture records the spec result.
 - GIF restore-background clears to transparent, as browsers do.
 - ICO entries are PNG at every size, not only 256: Windows reads them since Vista, and one form is less to get wrong. The .NET Framework's `Icon(path, 256, 256)` returns a smaller image, for Pillow's files too; `LoadImage` does not.
-- ICNS: 16 and 32 pixels are not written as PNG (`icp4`, `icp5`), because macOS' `iconutil` reads wrong pixels from those. Pillow 11.3 does not read `ic04` and `ic05`; it finds 32 pixels in `ic11`.
+- ICNS: 16 and 32 pixels are not written as PNG (`icp4`, `icp5`), because macOS' `iconutil` takes the data there for packed RGB and extracts noise. The colours in `ic04` and `ic05` are not premultiplied. `iconutil -c iconset` divides them by the alpha, those of its own files too, so half-transparent 16 and 32 pixel images come out too light there; `sips` (ImageIO) shows them as they are. `iconutil` also cuts off `ic04` and `ic05` data that does not compress; such a file is read with the missing samples as 0. Pillow 11.3 does not read `ic04` and `ic05`; it finds 32 pixels in `ic11`.
 - A 32-bit DIB entry whose alpha is all zero uses its AND mask, as in Windows. Pillow gives a transparent image.
 
 ## Tests
@@ -42,7 +42,7 @@ Priority 40, below [`image-backend-stb`](https://github.com/egao1980/image-backe
 cl-repo test
 ```
 
-The written icon files are read back by Pillow (where `uv` is on PATH), by Windows' `LoadImage` and by macOS' `iconutil`, each where it is available; `scripts/make-icon-fixtures.py` writes the ICO fixtures.
+The written icon files are read back by Pillow (where `uv` is on PATH), by Windows' `LoadImage` and by macOS' `sips` and `iconutil`, each where it is available; `scripts/make-icon-fixtures.py` writes the ICO fixtures.
 
 Fixtures and expected pixels come from `scripts/make-fixtures.py` (Pillow is the oracle: exact for lossless formats, PSNR > 35 dB for JPEG).
 

@@ -121,9 +121,9 @@ when that alpha is all zero, as in Windows."
     (256 "ic08" "ic13") (512 "ic09" "ic14") (1024 "ic10"))
   "Pixels a side → chunk type and, where there is one, the type of the same
 pixels as the 2x version of half the size. ic12 and ic10 are only that (32
-and 512 at 2x). These are the types iconutil writes. A PNG in icp4 or icp5,
-the other types for 16 and 32, comes out of macOS' iconutil with wrong
-pixels, so those two sizes are ARGB (ic04, ic05).")
+and 512 at 2x). These are the types iconutil writes: ic04 and ic05 hold ARGB,
+the rest PNG. Not icp4, icp5 and icp6: iconutil takes a PNG there for packed
+RGB and reads noise.")
 
 (defparameter +icns-sides+
   '(("icp4" . 16) ("icp5" . 32) ("icp6" . 64) ("ic07" . 128) ("ic08" . 256) ("ic09" . 512)
@@ -161,14 +161,18 @@ pixels, so those two sizes are ARGB (ic04, ic05).")
 
 (defun %decode-argb (b octets icon)
   "\"ARGB\", then the A, R, G and B planes, run-length coded: N < 128 is
-followed by N + 1 octets, any other N by one octet to repeat N - 125 times."
+followed by N + 1 octets, any other N by one octet to repeat N - 125 times.
+The colours are not premultiplied. Where the code would be longer than the
+planes, iconutil cuts it off at their length: the missing samples are 0."
   (let* ((pos (+ 4 (icon-start icon))) (end (icon-end icon))
          (count (* (icon-width icon) (icon-height icon)))
          (out (%octets (* 4 count)))
+         (cut-off-p (= (- end pos) (length out)))
          (at 0))
     (flet ((next ()
-             (when (>= pos end) (%truncated b :icns))
-             (prog1 (aref octets pos) (incf pos)))
+             (cond ((< pos end) (prog1 (aref octets pos) (incf pos)))
+                   (cut-off-p 0)
+                   (t (%truncated b :icns))))
            (put (value)
              (when (< at (length out))
                (multiple-value-bind (plane pixel) (floor at count)
