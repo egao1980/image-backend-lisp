@@ -28,11 +28,11 @@
         (call-next-method))))
 
 (defsystem "image-backend-lisp"
-  :version "0.1.0"
-  :description "Pure Common Lisp image-protocol backend: own PNG/APNG and BMP codecs, cl-jpeg, skippy, zpng"
+  :version "0.2.0"
+  :description "Pure Common Lisp image-protocol backend: own PNG/APNG, BMP, ICO and ICNS codecs, cl-jpeg, skippy, zpng"
   :author "Nikolai Matiushev"
   :license "MIT"
-  :depends-on ((:version "image-protocol" "0.4.0")
+  :depends-on ((:version "image-protocol" "0.5.0")
                (:version "compression-protocol" "0.8.0")
                (:version "compression-backend-chipz" "0.4.0")
                ;; 0.8.3: a stream read stops at the end of damaged zlib data
@@ -46,6 +46,7 @@
                (:file "bmp")
                (:file "jpeg")
                (:file "gif")
+               (:file "icon")
                (:file "backend"))
   :in-order-to ((test-op (test-op "image-backend-lisp/tests"))))
 
@@ -56,7 +57,9 @@
   :components ((:file "package")
                (:file "fixture-test")
                (:file "hostile-test")
-               (:file "encode-test"))
+               (:file "encode-test")
+               (:file "icon-test")
+               (:file "icon-tools-test"))
   :perform (test-op (o c)
              (unless (symbol-call :rove :run c)
                (error "tests failed for ~A" (component-name c)))))

@@ -7,3 +7,5 @@
 *.gif binary
 *.apng binary
 *.bmp binary
+*.ico binary
+*.icns binary
