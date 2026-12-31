@@ -80,13 +80,21 @@
 (deftest iconutil-round-trip
   (rove-fixtures:with-fixture (dir work-directory)
     (let ((points '(16 32 128 256 512))
-          (sides '(16 32 64 128 256 512 1024)))
+          (sides '(16 32 64 128 256 512 1024))
+          (theirs (merge-pathnames "theirs.icns" dir)))
       (labels ((native (path) (string-right-trim "/" (uiop:native-namestring path)))
                (png-name (point scale) (format nil "icon_~Dx~:*~D~:[~;@2x~].png" point (= scale 2)))
                (check-picture (image want name)
-                 (let ((same (equalp (rgba image) (rgba want))))
-                   (ok same (format nil "~A, every pixel; starts ~A" name
-                                    (subseq (img:image-pixels image) 0 8))))))
+                 (let* ((got (rgba image)) (want (rgba want)) (same (equalp got want)))
+                   (ok same (format nil "~A, every pixel~@[; largest difference ~D~]" name
+                                    (and (not same) (= (length got) (length want))
+                                         (loop for a across got
+                                               for b across want
+                                               maximize (abs (- a b))))))))
+               (take-apart (file name)
+                 (let ((iconset (merge-pathnames (format nil "~A.iconset/" name) dir)))
+                   (tool-output "iconutil" "-c" "iconset" "-o" (native iconset) (native file))
+                   iconset)))
         (testing "sips, which reads through ImageIO"
           (dolist (side sides)
             (let ((ours (write-octets (encode-icon (picture side) :icns)
@@ -94,24 +102,8 @@
                   (png (merge-pathnames (format nil "~D.png" side) dir)))
               (tool-output "sips" "-s" "format" "png" (native ours) "--out" (native png))
               (check-picture (img:decode-image png :backend *backend*) (picture side) side))))
-        ;; Opaque pictures: iconutil divides the colours of ic04 and ic05 by the
-        ;; alpha when it takes a file apart, those of its own files too.
-        (testing "iconutil takes our file apart"
-          (let ((ours (write-octets (encode-icon (mapcar (lambda (side) (opaque (picture side))) sides)
-                                                 :icns :retina t)
-                                    (merge-pathnames "ours.icns" dir)))
-                (iconset (merge-pathnames "ours.iconset/" dir)))
-            (tool-output "iconutil" "-c" "iconset" "-o" (native iconset) (native ours))
-            (dolist (point points)
-              (dolist (scale '(1 2))
-                (let ((png (merge-pathnames (png-name point scale) iconset)))
-                  (ok (probe-file png) (file-namestring png))
-                  (when (probe-file png)
-                    (check-picture (img:decode-image png :backend *backend*)
-                                   (opaque (picture (* point scale))) (file-namestring png))))))))
-        (testing "and we read the one it puts together"
-          (let ((iconset (merge-pathnames "theirs.iconset/" dir))
-                (theirs (merge-pathnames "theirs.icns" dir)))
+        (testing "we read the file iconutil puts together"
+          (let ((iconset (merge-pathnames "source.iconset/" dir)))
             (ensure-directories-exist iconset)
             (dolist (point points)
               (dolist (scale '(1 2))
@@ -123,4 +115,23 @@
                   (format nil "~A" (chunk-types octets)))
               (dolist (image images)
                 (check-picture image (opaque (picture (img:image-width image)))
-                               (img:image-width image))))))))))
+                               (img:image-width image))))))
+        (testing "iconutil takes our file apart"
+          (let* ((ours (write-octets (encode-icon (mapcar (lambda (side) (opaque (picture side))) sides)
+                                                  :icns :retina t)
+                                     (merge-pathnames "ours.icns" dir)))
+                 (from-ours (take-apart ours "ours"))
+                 (from-theirs (take-apart theirs "theirs")))
+            (dolist (point points)
+              (dolist (scale '(1 2))
+                (let* ((name (png-name point scale))
+                       (png (merge-pathnames name from-ours)))
+                  (ok (probe-file png) name)
+                  (when (probe-file png)
+                    ;; iconutil changes the colours of ic04 and ic05 on the way
+                    ;; out, from its own file too: compare with that.
+                    (check-picture (img:decode-image png :backend *backend*)
+                                   (if (and (= scale 1) (<= point 32))
+                                       (img:decode-image (merge-pathnames name from-theirs) :backend *backend*)
+                                       (opaque (picture (* point scale))))
+                                   name)))))))))))

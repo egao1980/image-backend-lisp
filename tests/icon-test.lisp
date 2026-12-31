@@ -191,6 +191,13 @@
                                  count (> (abs (- (aref got i) (aref want i))) bound))))
                (ok (<= wrong lost) (format nil "~D pixels, ~D samples lost" side wrong))))))
 
+(deftest argb-as-iconutil-writes-it
+  (let ((ours (encode-icon (list (opaque (picture 16)) (opaque (picture 32))) :icns))
+        (theirs (read-octets "iconutil-opaque.icns")))
+    ;; Theirs has an "info" chunk as well, before these two.
+    (let ((same (equalp (subseq ours 8) (subseq theirs (search (ascii "ic04") theirs)))))
+      (ok same "ic04 and ic05, every octet"))))
+
 (deftest icns-images-we-cannot-read
   (let* ((old (chunk "it32" #(0 0 0 0 255 1)))
          (jpeg-2000 (chunk "ic09" (octets 0 0 0 12 "jP  " 13 10 135 10)))
